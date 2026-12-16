@@ -219,7 +219,7 @@ function evaluate(mint: string, slot: number): Candidate | null {
   // Two tiers: only the strongest setups get real size; weaker qualifying
   // setups trade tiny, mainly to keep the distinct-coin guardrail satisfied
   // in a short final window without bleeding fees on marginal signals.
-  const wanted = score >= 4.2 ? CFG.targetSol : 0.045;
+  const wanted = score >= 4.2 ? CFG.targetSol : 0.04;
   const sizeSol = Math.min(wanted, capSol, Math.max(0, cashSol - CFG.cashKeepSol));
   if (sizeSol < CFG.minBuySol) return null;
   return { mint, score, sizeSol };
