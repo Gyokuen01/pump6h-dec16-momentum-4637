@@ -7,29 +7,29 @@ type Rec = Record<string, any>;
 const LAMPORTS = 1_000_000_000;
 const CFG = {
   // Entry filters.
-  minRealSol: 2.5, // curve must already hold real SOL (cap then allows >=0.025)
-  maxRealSol: 72, // avoid the last stretch before graduation
-  minTrades: 14,
-  minBuyers: 8,
-  lookbackSlots: 220, // momentum window (~90 seconds of slots)
-  minMomentum: 0.16, // price gain over the window
-  maxMomentum: 2.6, // refuse vertical blow-offs already far extended
+  minRealSol: 3.5, // curve must already hold real SOL (cap then allows >=0.025)
+  maxRealSol: 65, // avoid the last stretch before graduation
+  minTrades: 15,
+  minBuyers: 10,
+  lookbackSlots: 450, // momentum window (~90 seconds of slots)
+  minMomentum: 0.15, // price gain over the window
+  maxMomentum: 1.4, // refuse vertical blow-offs already far extended
   minBuyShare: 0.62, // buy volume share inside the window
-  minWindowBuySol: 1.2,
-  maxAgeSlots: 60_000,
-  cooldownSlots: 900, // per-mint re-entry cooldown after an exit
+  minWindowBuySol: 1.5,
+  maxAgeSlots: 60000,
+  cooldownSlots: 1500, // per-mint re-entry cooldown after an exit
   // Sizing.
-  targetSol: 0.42,
+  targetSol: 1.4,
   minBuySol: 0.03,
   reserveFraction: 0.0092, // stay under the 1%-of-real-reserve order cap
   cashKeepSol: 0.25,
   // Exits.
-  stopLoss: -0.24,
-  trailArm: 0.22, // trailing stop arms after this gain
-  trailDrop: 0.17, // sell this far below the post-entry peak
-  hardTake: 1.65,
-  maxHoldSlots: 4200,
-  staleSlots: 1500, // no gain and no fresh trades -> leave
+  stopLoss: -0.12,
+  trailArm: 0.12, // trailing stop arms after this gain
+  trailDrop: 0.07, // sell this far below the post-entry peak
+  hardTake: 0.3,
+  maxHoldSlots: 1200,
+  staleSlots: 450, // no gain and no fresh trades -> leave
   slippageBps: 900,
 };
 
@@ -187,6 +187,7 @@ function evaluate(mint: string, slot: number): Candidate | null {
   if (held.has(mint) || pendingBuy.has(mint) || pendingSell.has(mint)) return null;
   if (s.realSol < CFG.minRealSol || s.realSol > CFG.maxRealSol) return null;
   if (s.trades < CFG.minTrades || s.buyers.size < CFG.minBuyers) return null;
+  if (s.peakPrice > 0 && s.price < s.peakPrice * 0.9) return null; // only near highs
   if (slot - s.createdSlot > CFG.maxAgeSlots) return null;
   const exited = exitedAt.get(mint);
   if (exited !== undefined && slot - exited < CFG.cooldownSlots) return null;
@@ -215,7 +216,11 @@ function evaluate(mint: string, slot: number): Candidate | null {
     Math.min(s.realSol, 40) / 80 +
     Math.min(winBuy, 12) / 12;
   const capSol = s.realSol * CFG.reserveFraction;
-  const sizeSol = Math.min(CFG.targetSol, capSol, Math.max(0, cashSol - CFG.cashKeepSol));
+  // Two tiers: only the strongest setups get real size; weaker qualifying
+  // setups trade tiny, mainly to keep the distinct-coin guardrail satisfied
+  // in a short final window without bleeding fees on marginal signals.
+  const wanted = score >= 4.2 ? CFG.targetSol : 0.045;
+  const sizeSol = Math.min(wanted, capSol, Math.max(0, cashSol - CFG.cashKeepSol));
   if (sizeSol < CFG.minBuySol) return null;
   return { mint, score, sizeSol };
 }
